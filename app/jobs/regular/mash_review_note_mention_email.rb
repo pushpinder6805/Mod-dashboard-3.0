@@ -21,7 +21,8 @@ module ::Jobs
       post = item.post || topic.first_post
       post_number = post&.post_number || 1
       review_url = "#{Discourse.base_url}/review?review_item=#{item.id}"
-      post_url = "#{Discourse.base_url}/t/#{topic.slug}/#{topic.id}/#{post_number}"
+      post_url =
+        "#{Discourse.base_url}/t/#{topic.slug}/#{topic.id}/#{post_number}"
 
       message =
         MashReviewDashboard::NoteMentionMailer.mentioned(

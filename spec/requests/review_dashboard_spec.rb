@@ -26,26 +26,37 @@ describe MashReviewDashboard::ItemsController do
 
     it "filters by topic tags without duplicating items or counts" do
       SiteSetting.tagging_enabled = true
-      topic.tags = [Fabricate(:tag, name: "news"), Fabricate(:tag, name: "updates")]
+      topic.tags = [
+        Fabricate(:tag, name: "news"),
+        Fabricate(:tag, name: "updates")
+      ]
       topic_item = MashReviewDashboard::CapturePost.call(post: first_post)
-      reply_item = MashReviewDashboard::CapturePost.call(
-        post: Fabricate(:post, topic: topic, user: user)
-      )
+      reply_item =
+        MashReviewDashboard::CapturePost.call(
+          post: Fabricate(:post, topic: topic, user: user)
+        )
       other_item = MashReviewDashboard::CapturePost.call(post: Fabricate(:post))
       sign_in(moderator)
 
       get "/mash-review-dashboard/items.json",
-          params: { tags: " NEWS, updates, news ", status: "pending" }
+          params: {
+            tags: " NEWS, updates, news ",
+            status: "pending"
+          }
 
       expect(response.status).to eq(200)
       expect(response.parsed_body["items"].pluck("id")).to contain_exactly(
-        topic_item.id, reply_item.id
+        topic_item.id,
+        reply_item.id
       )
       expect(response.parsed_body.dig("pagination", "total")).to eq(2)
       expect(response.parsed_body.dig("counts", "pending")).to eq(2)
 
       get "/mash-review-dashboard/items.json",
-          params: { tags: "news", target_type: "post" }
+          params: {
+            tags: "news",
+            target_type: "post"
+          }
 
       expect(response.parsed_body["items"].pluck("id")).to eq([reply_item.id])
       expect(response.parsed_body.dig("counts", "pending_topics")).to eq(1)
@@ -58,7 +69,9 @@ describe MashReviewDashboard::ItemsController do
       get "/mash-review-dashboard/items.json", params: { tags: " , " }
 
       expect(response.parsed_body["items"].pluck("id")).to contain_exactly(
-        topic_item.id, reply_item.id, other_item.id
+        topic_item.id,
+        reply_item.id,
+        other_item.id
       )
     end
 
@@ -69,9 +82,10 @@ describe MashReviewDashboard::ItemsController do
         Fabricate(:tag, name: "district_of_columbia")
       ]
       topic_item = MashReviewDashboard::CapturePost.call(post: first_post)
-      reply_item = MashReviewDashboard::CapturePost.call(
-        post: Fabricate(:post, topic: topic, user: user)
-      )
+      reply_item =
+        MashReviewDashboard::CapturePost.call(
+          post: Fabricate(:post, topic: topic, user: user)
+        )
       MashReviewDashboard::CapturePost.call(post: Fabricate(:post))
       sign_in(moderator)
 
@@ -89,7 +103,8 @@ describe MashReviewDashboard::ItemsController do
 
         expect(response.status).to eq(200)
         expect(response.parsed_body["items"].pluck("id")).to contain_exactly(
-          topic_item.id, reply_item.id
+          topic_item.id,
+          reply_item.id
         )
         expect(response.parsed_body.dig("pagination", "total")).to eq(2)
         expect(response.parsed_body.dig("counts", "pending")).to eq(2)
@@ -376,7 +391,9 @@ describe MashReviewDashboard::NotesController do
     expect(mail.subject).to include(topic.title)
     body = mail.body.encoded
     expect(body).to include("/review?review_item=#{item.id}")
-    expect(body).to include("/t/#{topic.slug}/#{topic.id}/#{first_post.post_number}")
+    expect(body).to include(
+      "/t/#{topic.slug}/#{topic.id}/#{first_post.post_number}"
+    )
     expect(body).not_to include("<script>")
   end
 end

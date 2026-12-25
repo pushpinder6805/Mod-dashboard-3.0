@@ -242,16 +242,22 @@ module ::MashReviewDashboard
 
     def filter_tags(scope)
       tag_names =
-        params[:tags].to_s.split(",").map do |name|
-          name.downcase.gsub(/[-_[:space:]]+/, " ").strip
-        end.reject(&:blank?).uniq
+        params[:tags]
+          .to_s
+          .split(",")
+          .map { |name| name.downcase.gsub(/[-_[:space:]]+/, " ").strip }
+          .reject(&:blank?)
+          .uniq
       return scope if tag_names.empty?
 
       topic_ids =
-        Topic.joins(:tags).where(
-          "TRIM(REGEXP_REPLACE(LOWER(tags.name), '[-_[:space:]]+', ' ', 'g')) IN (?)",
-          tag_names
-        ).select(:id)
+        Topic
+          .joins(:tags)
+          .where(
+            "TRIM(REGEXP_REPLACE(LOWER(tags.name), '[-_[:space:]]+', ' ', 'g')) IN (?)",
+            tag_names
+          )
+          .select(:id)
       scope.where(topic_id: topic_ids)
     end
 
