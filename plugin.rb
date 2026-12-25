@@ -10,6 +10,7 @@
 enabled_site_setting :mash_review_dashboard_enabled
 
 register_asset "stylesheets/common/mash-review-dashboard.scss"
+register_svg_icon "at"
 
 module ::MashReviewDashboard
   DISCOURSE_PLUGIN_NAME = "mash-review-dashboard"
@@ -19,6 +20,8 @@ end
 require_relative "lib/mash_review_dashboard/engine"
 
 after_initialize do
+  Notification.types[:mash_review_note_mention] ||= 951
+
   on(:post_created) do |post, *_args|
     next if !SiteSetting.mash_review_dashboard_enabled
     next if post.topic&.archetype != Archetype.default

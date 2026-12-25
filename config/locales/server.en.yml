@@ -5,4 +5,15 @@ en:
     mash_review_legacy_replies_inherit_reviewed: "During legacy backfill, mark existing replies in reviewed-tag topics as reviewed"
     mash_review_reviewed_tag: "Legacy topic tag that represents reviewed content"
     mash_review_items_per_page: "Number of review items returned per dashboard page"
+  mash_review_note_mention_mailer:
+    preview: "@%{actor_username} tagged you in a review note on %{topic_title}"
+    subject_template: "[%{email_prefix}] @%{actor_username} tagged you in a review note: %{topic_title}"
+    text_body_template: |
+      @%{actor_username} tagged you in an internal staff review note on **%{topic_title}**:
+
+      %{note_excerpt}
+
+      [Open notes & history in Review Dashboard](%{review_url})
+
+      [View post](%{post_url})
 

@@ -257,4 +257,126 @@ describe MashReviewDashboard::NotesController do
       "Checking this with the policy team."
     )
   end
+
+  it "notifies and emails tagged moderators without duplicating on edit" do
+    cassidy = Fabricate(:moderator, username: "cassidy")
+    gaby = Fabricate(:moderator, username: "gaby")
+    regular_user = Fabricate(:user, username: "reader")
+    item = MashReviewDashboard::CapturePost.call(post: first_post)
+    sign_in(moderator)
+
+    post "/mash-review-dashboard/items/#{item.id}/notes.json",
+         params: {
+           content:
+             "Hey @cassidy, @#{moderator.username}, and @reader — email@example.com?"
+         }
+
+    expect(response.status).to eq(200)
+    expect(response.parsed_body["notified_users"].pluck("username")).to eq(
+      ["cassidy"]
+    )
+    note_id = response.parsed_body.dig("note", "id")
+
+    cassidy_notification =
+      Notification.find_by(
+        user_id: cassidy.id,
+        notification_type: Notification.types[:mash_review_note_mention]
+      )
+    expect(cassidy_notification).to be_present
+    expect(cassidy_notification.topic_id).to eq(topic.id)
+    data = JSON.parse(cassidy_notification.data)
+    expect(data["review_item_id"]).to eq(item.id)
+    expect(data["note_id"]).to eq(note_id)
+    expect(data["display_username"]).to eq(moderator.username)
+
+    expect(
+      Notification.where(
+        user_id: [moderator.id, regular_user.id],
+        notification_type: Notification.types[:mash_review_note_mention]
+      )
+    ).to be_empty
+
+    expect_job_enqueued(
+      job: :mash_review_note_mention_email,
+      args: {
+        recipient_id: cassidy.id,
+        note_id: note_id
+      }
+    )
+
+    put "/mash-review-dashboard/notes/#{note_id}.json",
+        params: {
+          content: "Hey @cassidy. and @gaby — can you both check this?"
+        }
+
+    expect(response.status).to eq(200)
+    expect(response.parsed_body["notified_users"].pluck("username")).to eq(
+      ["gaby"]
+    )
+    expect(
+      Notification.where(
+        user_id: cassidy.id,
+        notification_type: Notification.types[:mash_review_note_mention]
+      ).count
+    ).to eq(1)
+    expect(
+      Notification.where(
+        user_id: gaby.id,
+        notification_type: Notification.types[:mash_review_note_mention]
+      ).count
+    ).to eq(1)
+  end
+
+  it "does not notify staff who cannot see the topic" do
+    restricted_group = Fabricate(:group)
+    restricted_category = Fabricate(:private_category, group: restricted_group)
+    restricted_topic = Fabricate(:topic, category: restricted_category)
+    restricted_post = Fabricate(:post, topic: restricted_topic)
+    admin = Fabricate(:admin)
+    other_mod = Fabricate(:moderator, username: "cassidy")
+    item = MashReviewDashboard::CapturePost.call(post: restricted_post)
+    sign_in(admin)
+
+    post "/mash-review-dashboard/items/#{item.id}/notes.json",
+         params: {
+           content: "Please take a look @cassidy"
+         }
+
+    expect(response.status).to eq(200)
+    expect(response.parsed_body["notified_users"]).to eq([])
+    expect(
+      Notification.where(
+        user_id: other_mod.id,
+        notification_type: Notification.types[:mash_review_note_mention]
+      )
+    ).to be_empty
+  end
+
+  it "sends an escaped mention email with review dashboard and post links" do
+    cassidy = Fabricate(:moderator, username: "cassidy")
+    item = MashReviewDashboard::CapturePost.call(post: first_post)
+    note =
+      item.notes.create!(
+        content: "Hey @cassidy please check <script>alert(1)</script>",
+        created_by: moderator
+      )
+
+    expect do
+      Jobs::MashReviewNoteMentionEmail.new.execute(
+        recipient_id: cassidy.id,
+        actor_id: moderator.id,
+        item_id: item.id,
+        note_id: note.id
+      )
+    end.to change { ActionMailer::Base.deliveries.count }.by(1)
+
+    mail = ActionMailer::Base.deliveries.last
+    expect(mail.to).to eq([cassidy.email])
+    expect(mail.subject).to include("@#{moderator.username}")
+    expect(mail.subject).to include(topic.title)
+    body = mail.body.encoded
+    expect(body).to include("/review?review_item=#{item.id}")
+    expect(body).to include("/t/#{topic.slug}/#{topic.id}/#{first_post.post_number}")
+    expect(body).not_to include("<script>")
+  end
 end

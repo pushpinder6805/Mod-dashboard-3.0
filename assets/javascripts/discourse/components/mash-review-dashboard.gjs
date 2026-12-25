@@ -12,10 +12,228 @@ const BASE_URL = "/mash-review-dashboard";
 const LEGACY_META_KEY = "mod-dashboard-review-meta";
 const LEGACY_IMPORTED_KEY = "mash-review-dashboard-meta-imported-v1";
 
+const ReviewDetails = <template>
+  {{#if @dashboard.detailsLoading}}
+    <div class="mash-review-dashboard__details">Loading notes and history…</div>
+  {{else if @dashboard.details}}
+    <aside class="mash-review-dashboard__details">
+      <header>
+        <div>
+          <span>Staff-only details</span>
+          <h3>
+            {{#if @dashboard.detailsOutsideCurrentList}}
+              <a
+                href={{@dashboard.details.item.url}}
+              >{{@dashboard.details.item.title}}</a>
+            {{else}}
+              {{@dashboard.details.item.title}}
+            {{/if}}
+          </h3>
+        </div>
+        <button
+          type="button"
+          class="btn btn-flat"
+          {{on "click" @dashboard.closeDetails}}
+        >Close</button>
+      </header>
+
+      <form
+        class="mash-review-dashboard__note-form"
+        {{on "submit" @dashboard.addNote}}
+      >
+        <div class="mash-review-note-header">
+          <label for="mash-review-note">Add an internal moderator note</label>
+          <button
+            type="button"
+            class="btn btn-default btn-small"
+            disabled={{@dashboard.tagButtonDisabled}}
+            {{on "click" (fn @dashboard.openMentionPicker "new")}}
+          >@ Tag moderator</button>
+        </div>
+        <span class="mash-review-note-hint">Type @ to tag a moderator. Tagged
+          staff receive a notification and email.</span>
+        <div
+          class="mash-review-mention-field"
+          {{on "focusout" (fn @dashboard.handleMentionFocusout "new")}}
+        >
+          <textarea
+            id="mash-review-note"
+            value={{@dashboard.noteDraft}}
+            rows="3"
+            placeholder="Add context or type @ to tag a moderator…"
+            {{on "input" @dashboard.updateNoteDraft}}
+            {{on "keydown" (fn @dashboard.handleMentionKeydown "new")}}
+            {{on "keyup" (fn @dashboard.syncMentionFromEvent "new")}}
+            {{on "click" (fn @dashboard.syncMentionFromEvent "new")}}
+          ></textarea>
+          {{#if @dashboard.showNewNoteMentions}}
+            <div
+              class="mash-review-mention-menu"
+              role="listbox"
+              aria-label="Moderators to tag"
+            >
+              {{#each @dashboard.mentionSuggestions as |staffUser index|}}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={{if
+                    (@dashboard.isMentionOptionActive index)
+                    "true"
+                    "false"
+                  }}
+                  class="mash-review-mention-option
+                    {{if (@dashboard.isMentionOptionActive index) 'is-active'}}"
+                  {{on "click" (fn @dashboard.selectMention staffUser)}}
+                >
+                  <strong>@{{staffUser.username}}</strong>
+                  {{#if staffUser.name}}
+                    <span
+                      class="mash-review-mention-option__name"
+                    >{{staffUser.name}}</span>
+                  {{/if}}
+                </button>
+              {{/each}}
+            </div>
+          {{/if}}
+        </div>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          disabled={{@dashboard.saving}}
+        >Add note</button>
+      </form>
+
+      {{#if @dashboard.mentionNotice}}
+        <p class="mash-review-note-notice" role="status">
+          {{@dashboard.mentionNotice}}
+        </p>
+      {{/if}}
+
+      <section>
+        <h4>Internal notes</h4>
+        {{#each @dashboard.details.notes as |note|}}
+          <article class="mash-review-note">
+            {{#if note.editing}}
+              <div
+                class="mash-review-mention-field"
+                {{on "focusout" (fn @dashboard.handleMentionFocusout "edit")}}
+              >
+                <textarea
+                  id="mash-review-edit-note"
+                  value={{@dashboard.editingNoteDraft}}
+                  rows="3"
+                  {{on "input" @dashboard.updateEditingNoteDraft}}
+                  {{on "keydown" (fn @dashboard.handleMentionKeydown "edit")}}
+                  {{on "keyup" (fn @dashboard.syncMentionFromEvent "edit")}}
+                  {{on "click" (fn @dashboard.syncMentionFromEvent "edit")}}
+                ></textarea>
+                {{#if @dashboard.showEditNoteMentions}}
+                  <div
+                    class="mash-review-mention-menu"
+                    role="listbox"
+                    aria-label="Moderators to tag"
+                  >
+                    {{#each @dashboard.mentionSuggestions as |staffUser index|}}
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={{if
+                          (@dashboard.isMentionOptionActive index)
+                          "true"
+                          "false"
+                        }}
+                        class="mash-review-mention-option
+                          {{if
+                            (@dashboard.isMentionOptionActive index)
+                            'is-active'
+                          }}"
+                        {{on "click" (fn @dashboard.selectMention staffUser)}}
+                      >
+                        <strong>@{{staffUser.username}}</strong>
+                        {{#if staffUser.name}}
+                          <span
+                            class="mash-review-mention-option__name"
+                          >{{staffUser.name}}</span>
+                        {{/if}}
+                      </button>
+                    {{/each}}
+                  </div>
+                {{/if}}
+              </div>
+              <footer class="mash-review-note__edit-actions">
+                <button
+                  type="button"
+                  class="btn btn-default btn-small"
+                  disabled={{@dashboard.tagButtonDisabled}}
+                  {{on "click" (fn @dashboard.openMentionPicker "edit")}}
+                >@ Tag moderator</button>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-small"
+                  {{on "click" (fn @dashboard.saveNote note)}}
+                >Save</button>
+                <button
+                  type="button"
+                  class="btn btn-default btn-small"
+                  {{on "click" @dashboard.cancelEditNote}}
+                >Cancel</button>
+              </footer>
+            {{else}}
+              <p>
+                {{#each (@dashboard.noteSegments note.content) as |segment|}}
+                  {{#if segment.isMention}}
+                    <span
+                      class="mash-review-note__mention"
+                    >{{segment.text}}</span>
+                  {{else}}
+                    {{segment.text}}
+                  {{/if}}
+                {{/each}}
+              </p>
+              <footer>
+                @{{note.created_by.username}}
+                ·
+                {{@dashboard.formatDate note.created_at}}
+                <button
+                  type="button"
+                  class="btn btn-small"
+                  {{on "click" (fn @dashboard.beginEditNote note)}}
+                >Edit</button>
+              </footer>
+            {{/if}}
+          </article>
+        {{else}}
+          <p>No internal notes yet.</p>
+        {{/each}}
+      </section>
+
+      <section>
+        <h4>Audit history</h4>
+        <ol class="mash-review-history">
+          {{#each @dashboard.details.events as |event|}}
+            <li>
+              <strong>{{@dashboard.eventLabel event}}</strong>
+              {{#if event.actor}}
+                by @{{event.actor.username}}{{/if}}
+              ·
+              {{@dashboard.formatDate event.created_at}}
+              {{#if event.reason}}<div>{{event.reason}}</div>{{/if}}
+            </li>
+          {{else}}
+            <li>No recorded events.</li>
+          {{/each}}
+        </ol>
+      </section>
+    </aside>
+  {{/if}}
+</template>;
+
 export default class MashReviewDashboard extends Component {
+  @service currentUser;
   @service dialog;
 
   @tracked items = [];
+  @tracked staff = [];
   @tracked
   counts = {
     all: 0,
@@ -44,11 +262,69 @@ export default class MashReviewDashboard extends Component {
   @tracked noteDraft = "";
   @tracked localMetadataCount = 0;
   @tracked editingNoteDraft = "";
+  @tracked mentionTarget = null;
+  @tracked mentionQuery = "";
+  @tracked mentionStart = null;
+  @tracked mentionEnd = null;
+  @tracked mentionIndex = 0;
+  @tracked mentionNotice = "";
 
   detailsRequest = 0;
 
   isDetailsFor = (item) =>
     this.detailsItemId === item.id && (this.detailsLoading || this.details);
+
+  isMentionOptionActive = (index) => index === this.mentionIndex;
+
+  noteSegments = (content) => {
+    if (!content) {
+      return [];
+    }
+
+    const staffUsernames = new Set(
+      this.staff.map((user) => user.username.toLowerCase())
+    );
+    const segments = [];
+    const regex = /(^|[^\w.@])(@[A-Za-z0-9][A-Za-z0-9._-]{0,59})/g;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = regex.exec(content)) !== null) {
+      const prefix = match[1];
+      const cleanMention = match[2].replace(/[._-]+$/, "");
+      if (!cleanMention || cleanMention.length < 2) {
+        continue;
+      }
+
+      const mentionIndex = match.index + prefix.length;
+      const username = cleanMention.slice(1).toLowerCase();
+      if (!staffUsernames.has(username)) {
+        continue;
+      }
+
+      if (mentionIndex > lastIndex) {
+        segments.push({
+          text: content.slice(lastIndex, mentionIndex),
+          isMention: false,
+        });
+      }
+
+      segments.push({
+        text: cleanMention,
+        isMention: true,
+      });
+      lastIndex = mentionIndex + cleanMention.length;
+    }
+
+    if (lastIndex < content.length) {
+      segments.push({
+        text: content.slice(lastIndex),
+        isMention: false,
+      });
+    }
+
+    return segments;
+  };
 
   constructor() {
     super(...arguments);
@@ -57,6 +333,13 @@ export default class MashReviewDashboard extends Component {
       : Object.keys(this.legacyMetadata).length;
     this.load();
     this.loadMigrationPreview();
+
+    const reviewItemId = Number(
+      new URLSearchParams(window.location.search).get("review_item")
+    );
+    if (Number.isInteger(reviewItemId) && reviewItemId > 0) {
+      this.openDetails({ id: reviewItemId });
+    }
   }
 
   get legacyMetadata() {
@@ -135,6 +418,50 @@ export default class MashReviewDashboard extends Component {
     return !this.pagination.has_more;
   }
 
+  get availableStaff() {
+    return this.staff.filter((user) => user.id !== this.currentUser?.id);
+  }
+
+  get tagButtonDisabled() {
+    return this.availableStaff.length === 0;
+  }
+
+  get mentionSuggestions() {
+    if (!this.mentionTarget) {
+      return [];
+    }
+
+    const query = this.mentionQuery.trim().toLowerCase();
+    return this.availableStaff
+      .filter((user) => {
+        if (!query) {
+          return true;
+        }
+
+        return (
+          user.username.toLowerCase().includes(query) ||
+          user.name?.toLowerCase().includes(query)
+        );
+      })
+      .slice(0, 8);
+  }
+
+  get showNewNoteMentions() {
+    return this.mentionTarget === "new" && this.mentionSuggestions.length > 0;
+  }
+
+  get showEditNoteMentions() {
+    return this.mentionTarget === "edit" && this.mentionSuggestions.length > 0;
+  }
+
+  get detailsOutsideCurrentList() {
+    return Boolean(
+      this.detailsItemId &&
+      (this.detailsLoading || this.details) &&
+      !this.items.some((item) => item.id === this.detailsItemId)
+    );
+  }
+
   buildQuery() {
     const query = new URLSearchParams({ page: this.page.toString() });
 
@@ -175,6 +502,7 @@ export default class MashReviewDashboard extends Component {
       }));
       this.counts = result.counts;
       this.pagination = result.pagination;
+      this.staff = result.staff || [];
       this.migration = result.migration || { status: "not_started" };
     } catch (error) {
       this.error = "The review dashboard could not be loaded.";
@@ -369,11 +697,15 @@ export default class MashReviewDashboard extends Component {
   }
 
   @action
-  async openDetails(item) {
+  async openDetails(item, { preserveNotice = false } = {}) {
     const request = ++this.detailsRequest;
     this.detailsItemId = item.id;
     this.details = null;
     this.detailsLoading = true;
+    this.closeMentionMenu();
+    if (!preserveNotice) {
+      this.mentionNotice = "";
+    }
     try {
       const details = await ajax(`${BASE_URL}/items/${item.id}`);
       if (request !== this.detailsRequest) {
@@ -403,11 +735,14 @@ export default class MashReviewDashboard extends Component {
     this.detailsLoading = false;
     this.details = null;
     this.noteDraft = "";
+    this.mentionNotice = "";
+    this.closeMentionMenu();
   }
 
   @action
   updateNoteDraft(event) {
     this.noteDraft = event.target.value;
+    this.syncMentionState("new", event.target);
   }
 
   @action
@@ -419,12 +754,18 @@ export default class MashReviewDashboard extends Component {
     }
 
     this.saving = true;
+    this.closeMentionMenu();
     try {
-      await ajax(`${BASE_URL}/items/${this.details.item.id}/notes`, {
-        type: "POST",
-        data: { content },
-      });
-      await this.openDetails(this.details.item);
+      const result = await ajax(
+        `${BASE_URL}/items/${this.details.item.id}/notes`,
+        {
+          type: "POST",
+          data: { content },
+        }
+      );
+      const notice = this.formatMentionNotice(result.notified_users);
+      await this.openDetails(this.details.item, { preserveNotice: true });
+      this.mentionNotice = notice;
       await this.load();
     } catch (error) {
       popupAjaxError(error);
@@ -435,6 +776,7 @@ export default class MashReviewDashboard extends Component {
 
   @action
   beginEditNote(note) {
+    this.closeMentionMenu();
     this.details = {
       ...this.details,
       notes: this.details.notes.map((candidate) => ({
@@ -447,6 +789,7 @@ export default class MashReviewDashboard extends Component {
 
   @action
   cancelEditNote() {
+    this.closeMentionMenu();
     this.details = {
       ...this.details,
       notes: this.details.notes.map((note) => ({ ...note, editing: false })),
@@ -457,6 +800,7 @@ export default class MashReviewDashboard extends Component {
   @action
   updateEditingNoteDraft(event) {
     this.editingNoteDraft = event.target.value;
+    this.syncMentionState("edit", event.target);
   }
 
   @action
@@ -468,17 +812,183 @@ export default class MashReviewDashboard extends Component {
     }
 
     this.saving = true;
+    this.closeMentionMenu();
     try {
-      await ajax(`${BASE_URL}/notes/${note.id}`, {
+      const result = await ajax(`${BASE_URL}/notes/${note.id}`, {
         type: "PUT",
         data: { content },
       });
-      await this.openDetails(this.details.item);
+      const notice = this.formatMentionNotice(result.notified_users);
+      await this.openDetails(this.details.item, { preserveNotice: true });
+      this.mentionNotice = notice;
     } catch (error) {
       popupAjaxError(error);
     } finally {
       this.saving = false;
     }
+  }
+
+  @action
+  syncMentionFromEvent(target, event) {
+    if (
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp" ||
+      event.key === "Escape"
+    ) {
+      return;
+    }
+    this.syncMentionState(target, event.target);
+  }
+
+  syncMentionState(target, textarea) {
+    const value = textarea.value || "";
+    const cursor = textarea.selectionStart ?? value.length;
+    const beforeCursor = value.slice(0, cursor);
+    const match = beforeCursor.match(/(?:^|[^\w.@])@([A-Za-z0-9._-]{0,59})$/);
+
+    if (!match) {
+      if (this.mentionTarget === target) {
+        this.closeMentionMenu();
+      }
+      return;
+    }
+
+    const query = match[1];
+    this.mentionTarget = target;
+    this.mentionQuery = query;
+    this.mentionStart = cursor - query.length - 1;
+    this.mentionEnd = cursor;
+    this.mentionIndex = 0;
+  }
+
+  @action
+  handleMentionFocusout(target, event) {
+    if (
+      this.mentionTarget === target &&
+      !event.currentTarget.contains(event.relatedTarget)
+    ) {
+      this.closeMentionMenu();
+    }
+  }
+
+  @action
+  closeMentionMenu() {
+    this.mentionTarget = null;
+    this.mentionQuery = "";
+    this.mentionStart = null;
+    this.mentionEnd = null;
+    this.mentionIndex = 0;
+  }
+
+  @action
+  handleMentionKeydown(target, event) {
+    if (this.mentionTarget !== target) {
+      return;
+    }
+
+    const suggestions = this.mentionSuggestions;
+    if (!suggestions.length) {
+      if (event.key === "Escape") {
+        this.closeMentionMenu();
+      }
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      this.mentionIndex = (this.mentionIndex + 1) % suggestions.length;
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      this.mentionIndex =
+        (this.mentionIndex - 1 + suggestions.length) % suggestions.length;
+    } else if (event.key === "Enter" || event.key === "Tab") {
+      event.preventDefault();
+      this.insertMention(suggestions[this.mentionIndex], target);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      this.closeMentionMenu();
+    }
+  }
+
+  @action
+  openMentionPicker(target, event) {
+    event.preventDefault();
+    const isEdit = target === "edit";
+    const textareaId = isEdit ? "mash-review-edit-note" : "mash-review-note";
+    const textarea = document.getElementById(textareaId);
+    const currentText = isEdit ? this.editingNoteDraft : this.noteDraft;
+    const start = textarea?.selectionStart ?? currentText.length;
+    const end = textarea?.selectionEnd ?? start;
+    const prefix =
+      start > 0 && !/[\s(]/.test(currentText[start - 1]) ? " @" : "@";
+    const updatedText = `${currentText.slice(0, start)}${prefix}${currentText.slice(end)}`;
+    const nextCursor = start + prefix.length;
+
+    if (isEdit) {
+      this.editingNoteDraft = updatedText;
+    } else {
+      this.noteDraft = updatedText;
+    }
+
+    this.mentionTarget = target;
+    this.mentionQuery = "";
+    this.mentionStart = nextCursor - 1;
+    this.mentionEnd = nextCursor;
+    this.mentionIndex = 0;
+
+    requestAnimationFrame(() => {
+      const activeTextarea = document.getElementById(textareaId);
+      if (activeTextarea) {
+        activeTextarea.focus();
+        activeTextarea.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  }
+
+  @action
+  selectMention(user, event) {
+    event.preventDefault();
+    this.insertMention(user, this.mentionTarget);
+  }
+
+  insertMention(user, target) {
+    if (!user || !target) {
+      return;
+    }
+
+    const isEdit = target === "edit";
+    const currentText = isEdit ? this.editingNoteDraft : this.noteDraft;
+    const start = this.mentionStart ?? currentText.length;
+    const end = this.mentionEnd ?? currentText.length;
+    const insertion = `@${user.username} `;
+    const updatedText = `${currentText.slice(0, start)}${insertion}${currentText.slice(end)}`;
+    const nextCursor = start + insertion.length;
+
+    if (isEdit) {
+      this.editingNoteDraft = updatedText;
+    } else {
+      this.noteDraft = updatedText;
+    }
+
+    this.closeMentionMenu();
+
+    const textareaId = isEdit ? "mash-review-edit-note" : "mash-review-note";
+    requestAnimationFrame(() => {
+      const textarea = document.getElementById(textareaId);
+      if (textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  }
+
+  formatMentionNotice(notifiedUsers) {
+    if (!notifiedUsers?.length) {
+      return "";
+    }
+
+    const usernames = notifiedUsers.map((user) => `@${user.username}`);
+    return `Notified ${usernames.join(", ")}.`;
   }
 
   @action
@@ -747,6 +1257,10 @@ export default class MashReviewDashboard extends Component {
         <div class="alert alert-error">{{this.error}}</div>
       {{/if}}
 
+      {{#if this.detailsOutsideCurrentList}}
+        <ReviewDetails @dashboard={{this}} />
+      {{/if}}
+
       {{#if this.loading}}
         <div class="mash-review-dashboard__empty">Loading review items…</div>
       {{else if this.items.length}}
@@ -897,103 +1411,7 @@ export default class MashReviewDashboard extends Component {
                 </button>
               </div>
               {{#if (this.isDetailsFor item)}}
-                {{#if this.detailsLoading}}
-                  <div class="mash-review-dashboard__details">Loading notes and
-                    history…</div>
-                {{else if this.details}}
-                  <aside class="mash-review-dashboard__details">
-                    <header>
-                      <div>
-                        <span>Staff-only details</span>
-                        <h3>{{this.details.item.title}}</h3>
-                      </div>
-                      <button
-                        type="button"
-                        class="btn btn-flat"
-                        {{on "click" this.closeDetails}}
-                      >Close</button>
-                    </header>
-
-                    <form
-                      class="mash-review-dashboard__note-form"
-                      {{on "submit" this.addNote}}
-                    >
-                      <label for="mash-review-note">Add an internal moderator
-                        note</label>
-                      <textarea
-                        id="mash-review-note"
-                        value={{this.noteDraft}}
-                        rows="3"
-                        {{on "input" this.updateNoteDraft}}
-                      ></textarea>
-                      <button
-                        type="submit"
-                        class="btn btn-primary"
-                        disabled={{this.saving}}
-                      >Add note</button>
-                    </form>
-
-                    <section>
-                      <h4>Internal notes</h4>
-                      {{#each this.details.notes as |note|}}
-                        <article class="mash-review-note">
-                          {{#if note.editing}}
-                            <textarea
-                              value={{this.editingNoteDraft}}
-                              rows="3"
-                              {{on "input" this.updateEditingNoteDraft}}
-                            ></textarea>
-                            <footer>
-                              <button
-                                type="button"
-                                class="btn btn-primary btn-small"
-                                {{on "click" (fn this.saveNote note)}}
-                              >Save</button>
-                              <button
-                                type="button"
-                                class="btn btn-default btn-small"
-                                {{on "click" this.cancelEditNote}}
-                              >Cancel</button>
-                            </footer>
-                          {{else}}
-                            <p>{{note.content}}</p>
-                            <footer>
-                              @{{note.created_by.username}}
-                              ·
-                              {{this.formatDate note.created_at}}
-                              <button
-                                type="button"
-                                class="btn btn-small"
-                                {{on "click" (fn this.beginEditNote note)}}
-                              >Edit</button>
-                            </footer>
-                          {{/if}}
-                        </article>
-                      {{else}}
-                        <p>No internal notes yet.</p>
-                      {{/each}}
-                    </section>
-
-                    <section>
-                      <h4>Audit history</h4>
-                      <ol class="mash-review-history">
-                        {{#each this.details.events as |event|}}
-                          <li>
-                            <strong>{{this.eventLabel event}}</strong>
-                            {{#if event.actor}}
-                              by @{{event.actor.username}}{{/if}}
-                            ·
-                            {{this.formatDate event.created_at}}
-                            {{#if event.reason}}<div
-                              >{{event.reason}}</div>{{/if}}
-                          </li>
-                        {{else}}
-                          <li>No recorded events.</li>
-                        {{/each}}
-                      </ol>
-                    </section>
-                  </aside>
-                {{/if}}
+                <ReviewDetails @dashboard={{this}} />
               {{/if}}
             </article>
           {{/each}}

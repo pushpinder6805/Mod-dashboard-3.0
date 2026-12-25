@@ -3,4 +3,10 @@ en:
     mash_review_dashboard:
       title: "MASH Review Dashboard"
       subtitle: "Permanent staff review records for topics and replies"
+      notifications:
+        mentioned_in_note: "mentioned you in a review note"
+        mentioned_in_note_with_topic: "mentioned you in a review note: %{topic_title}"
+    notifications:
+      titles:
+        mash_review_note_mention: "mentioned you in a review note"
 
